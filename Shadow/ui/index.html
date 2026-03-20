@@ -1,0 +1,1081 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Shadow's Tower Defense — Venganza contra el Reino Corrupto</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700;900&family=Rajdhani:wght@400;500;600;700&family=Exo+2:ital,wght@0,300;0,600;1,400&display=swap');
+
+:root {
+  --bg-deep:   #04020f;
+  --bg-mid:    #0a061e;
+  --bg-panel:  #0d0a22;
+  --accent1:   #7c3aed;
+  --accent2:   #c026d3;
+  --accent3:   #f59e0b;
+  --ice:       #38bdf8;
+  --fire:      #f97316;
+  --lightning: #facc15;
+  --hp-green:  #22c55e;
+  --hp-red:    #ef4444;
+  --gold:      #fbbf24;
+  --text:      #e2d9f3;
+  --text-dim:  #7c6e9e;
+  --border:    #2d1f5e;
+  --shadow-glow: 0 0 24px #7c3aed88, 0 0 2px #c026d366;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  min-height: 100vh;
+  background: var(--bg-deep);
+  color: var(--text);
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 15px;
+  overflow-x: hidden;
+}
+
+/* Starfield background */
+body::before {
+  content:'';
+  position:fixed; inset:0; z-index:0;
+  background:
+    radial-gradient(ellipse 80% 60% at 50% 0%, #1a0a3e88 0%, transparent 70%),
+    radial-gradient(ellipse 40% 30% at 80% 80%, #3b0764aa 0%, transparent 60%);
+  pointer-events:none;
+}
+
+/* ═══════ LAYOUT ═══════ */
+#app {
+  position:relative; z-index:1;
+  display:grid;
+  grid-template-columns: 280px 1fr 280px;
+  grid-template-rows: auto 1fr auto;
+  grid-template-areas:
+    "header header header"
+    "shop   game   stats"
+    "dialogue dialogue dialogue";
+  min-height:100vh;
+  gap:0;
+}
+
+/* ═══════ HEADER ═══════ */
+header {
+  grid-area:header;
+  display:flex; align-items:center; justify-content:space-between;
+  padding:10px 20px;
+  background:linear-gradient(135deg, #0d0627 0%, #1a0a3e 50%, #0d0627 100%);
+  border-bottom:2px solid var(--accent1);
+  box-shadow: 0 2px 30px #7c3aed66;
+  position:sticky; top:0; z-index:100;
+}
+
+.header-title {
+  font-family:'Cinzel Decorative', cursive;
+  font-size:1.1rem;
+  background:linear-gradient(90deg, var(--accent1), var(--accent2), var(--accent3));
+  -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+  text-shadow:none;
+  letter-spacing:1px;
+}
+
+.header-subtitle {
+  font-family:'Exo 2', sans-serif;
+  font-size:0.7rem; color:var(--text-dim); font-style:italic;
+  margin-top:2px;
+}
+
+.header-stats {
+  display:flex; gap:16px; align-items:center;
+}
+
+.hstat {
+  display:flex; align-items:center; gap:6px;
+  background:#ffffff0a; border:1px solid var(--border);
+  border-radius:8px; padding:4px 12px;
+  font-weight:700; font-size:1rem;
+}
+.hstat .label { color:var(--text-dim); font-size:0.7rem; font-weight:400; }
+.hstat.gold-stat { color:var(--gold); }
+.hstat.rp-stat   { color:var(--accent2); }
+.hstat.wave-stat { color:var(--accent3); }
+
+/* ═══════ TOWER HP BAR ═══════ */
+.tower-hp-section {
+  display:flex; flex-direction:column; align-items:center;
+  min-width:200px;
+}
+.tower-hp-label {
+  font-size:0.68rem; color:var(--text-dim); margin-bottom:4px; letter-spacing:1px;
+}
+.tower-hp-bar-outer {
+  width:190px; height:14px;
+  background:#1a0a3e; border:1px solid var(--border); border-radius:7px; overflow:hidden;
+  position:relative;
+}
+.tower-hp-bar-inner {
+  height:100%; border-radius:7px;
+  background:linear-gradient(90deg, var(--hp-green), #16a34a);
+  transition:width 0.4s, background 0.4s;
+  position:relative;
+}
+.tower-hp-bar-inner.low  { background:linear-gradient(90deg, var(--hp-red), #b91c1c); }
+.tower-hp-bar-inner.mid  { background:linear-gradient(90deg, var(--accent3), #d97706); }
+.tower-hp-text {
+  font-size:0.72rem; color:var(--text); margin-top:3px; font-weight:600;
+}
+
+/* ═══════ CONTROL BUTTONS ═══════ */
+.ctrl-btns { display:flex; gap:8px; }
+
+.btn {
+  font-family:'Rajdhani',sans-serif; font-weight:700; font-size:0.85rem;
+  letter-spacing:1px; text-transform:uppercase; cursor:pointer;
+  border:none; border-radius:8px; padding:8px 18px;
+  transition:all 0.2s; position:relative; overflow:hidden;
+}
+.btn::after {
+  content:''; position:absolute; inset:0;
+  background:linear-gradient(180deg,#ffffff18 0%,transparent 100%);
+}
+.btn-primary {
+  background:linear-gradient(135deg, var(--accent1), var(--accent2));
+  color:#fff; box-shadow:0 0 16px #7c3aed66;
+}
+.btn-primary:hover:not(:disabled) { transform:translateY(-2px); box-shadow:0 0 24px #7c3aedaa; }
+.btn-danger  { background:linear-gradient(135deg, #dc2626, #b91c1c); color:#fff; }
+.btn-danger:hover  { transform:translateY(-2px); }
+.btn:disabled { opacity:0.45; cursor:not-allowed; transform:none !important; }
+
+/* ═══════ SHOP PANEL (LEFT) ═══════ */
+#shop {
+  grid-area:shop;
+  background:var(--bg-panel);
+  border-right:1px solid var(--border);
+  padding:14px 12px;
+  overflow-y:auto;
+}
+
+.panel-title {
+  font-family:'Cinzel Decorative',cursive;
+  font-size:0.75rem; letter-spacing:2px;
+  color:var(--accent3);
+  text-transform:uppercase;
+  margin-bottom:12px;
+  padding-bottom:8px;
+  border-bottom:1px solid var(--border);
+}
+
+.decorator-card {
+  background:#ffffff06;
+  border:1px solid var(--border);
+  border-radius:10px;
+  padding:10px 12px;
+  margin-bottom:8px;
+  cursor:pointer;
+  transition:all 0.2s;
+  position:relative;
+  overflow:hidden;
+}
+.decorator-card::before {
+  content:''; position:absolute; top:0; left:0; right:0; height:2px;
+  background:linear-gradient(90deg, transparent, var(--accent1), transparent);
+  opacity:0; transition:opacity 0.2s;
+}
+.decorator-card:hover:not(.applied):not(.cant-afford)::before { opacity:1; }
+.decorator-card:hover:not(.applied):not(.cant-afford) {
+  border-color:var(--accent1); background:#7c3aed18;
+  transform:translateX(3px);
+}
+.decorator-card.applied {
+  border-color:#22c55e44; background:#22c55e08; cursor:default;
+}
+.decorator-card.cant-afford { opacity:0.5; cursor:not-allowed; }
+
+.dc-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; }
+.dc-name { font-weight:700; font-size:0.9rem; color:var(--text); }
+.dc-cost {
+  font-size:0.8rem; font-weight:700; color:var(--gold);
+  display:flex; align-items:center; gap:3px;
+}
+.dc-desc { font-size:0.72rem; color:var(--text-dim); line-height:1.4; }
+.dc-badge {
+  font-size:0.65rem; font-weight:700; letter-spacing:1px;
+  padding:2px 7px; border-radius:4px; margin-top:4px; display:inline-block;
+}
+.dc-badge.applied-badge { background:#22c55e22; color:#22c55e; border:1px solid #22c55e44; }
+.dc-badge.locked-badge  { background:#ffffff0a; color:var(--text-dim); border:1px solid var(--border); }
+
+/* ═══════ GAME CANVAS (CENTER) ═══════ */
+#game {
+  grid-area:game;
+  position:relative;
+  background:
+    linear-gradient(180deg, #0a0620 0%, #0d0a22 40%, #080418 100%);
+  overflow:hidden;
+  min-height:420px;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+}
+
+/* Path */
+.path-container {
+  position:absolute; inset:0;
+  display:flex; align-items:center;
+}
+
+.path-track {
+  width:100%; height:80px;
+  position:absolute; top:50%; transform:translateY(-50%);
+  background:linear-gradient(180deg, #1a0a3e44 0%, #0d0627 50%, #1a0a3e44 100%);
+  border-top:2px solid #2d1f5e88;
+  border-bottom:2px solid #2d1f5e88;
+}
+
+.path-dashes {
+  position:absolute; top:50%; transform:translateY(-50%);
+  width:100%; height:4px;
+  background: repeating-linear-gradient(
+    90deg, #7c3aed44 0px, #7c3aed44 30px, transparent 30px, transparent 60px
+  );
+  animation: dashMove 2s linear infinite;
+}
+@keyframes dashMove { from{background-position:0 0} to{background-position:-60px 0} }
+
+/* Tower */
+.tower-wrapper {
+  position:absolute;
+  left:50%; top:50%;
+  transform:translate(-50%, -50%);
+  display:flex; flex-direction:column; align-items:center;
+  z-index:20;
+}
+
+.tower-sprite {
+  width:72px; height:96px;
+  position:relative;
+  filter:drop-shadow(0 0 12px var(--accent1));
+}
+
+.tower-base-body {
+  width:52px; height:64px;
+  background:linear-gradient(180deg, #4c1d95 0%, #1e1b4b 100%);
+  border:2px solid var(--accent1);
+  border-radius:6px 6px 0 0;
+  position:absolute; bottom:0; left:10px;
+  display:flex; align-items:center; justify-content:center;
+}
+.tower-crystal {
+  width:20px; height:28px;
+  background:linear-gradient(160deg, #c4b5fd, #7c3aed, #4c1d95);
+  clip-path:polygon(50% 0%,100% 40%,80% 100%,20% 100%,0% 40%);
+  animation:crystalPulse 2s ease-in-out infinite;
+  transition:all 0.5s;
+}
+@keyframes crystalPulse {
+  0%,100% { filter:brightness(1); transform:scale(1); }
+  50%      { filter:brightness(1.4); transform:scale(1.05); }
+}
+
+.tower-turret {
+  width:26px; height:20px;
+  background:linear-gradient(180deg, #6d28d9 0%, #4c1d95 100%);
+  border:2px solid var(--accent2);
+  border-radius:4px 4px 0 0;
+  position:absolute; top:0; left:23px;
+}
+.tower-barrel {
+  width:8px; height:22px;
+  background:linear-gradient(180deg, var(--accent2), #86198f);
+  border-radius:4px;
+  position:absolute; top:-22px; left:31px;
+  transform-origin:bottom center;
+  animation:barrelSpin 0.8s ease-in-out infinite alternate;
+}
+.tower-barrel.attacking {
+  animation:attackFlash 0.15s ease-out;
+}
+@keyframes barrelSpin   { from{transform:rotate(-5deg)} to{transform:rotate(5deg)} }
+@keyframes attackFlash  { 0%{transform:scaleY(0.8)} 50%{transform:scaleY(1.2)} 100%{transform:scaleY(1)} }
+
+/* Tower aura layers */
+.tower-aura {
+  position:absolute; border-radius:50%;
+  border:2px solid var(--accent1);
+  opacity:0.3; animation:auraPulse 2s ease-out infinite;
+  pointer-events:none;
+}
+.tower-aura:nth-child(1) { width:100px; height:100px; top:-14px; left:-14px; animation-delay:0s; }
+.tower-aura:nth-child(2) { width:140px; height:140px; top:-34px; left:-34px; animation-delay:0.7s; border-color:var(--accent2); }
+.tower-aura:nth-child(3) { width:180px; height:180px; top:-54px; left:-54px; animation-delay:1.4s; border-color:var(--accent3); opacity:0.15; }
+@keyframes auraPulse {
+  0%   { transform:scale(0.9); opacity:0.4; }
+  50%  { transform:scale(1.05); opacity:0.15; }
+  100% { transform:scale(0.9); opacity:0.4; }
+}
+
+/* Ice aura */
+.tower-wrapper.has-ice .tower-crystal { background:linear-gradient(160deg, #bae6fd, #38bdf8, #0284c7); }
+.tower-wrapper.has-ice .tower-aura:nth-child(1) { border-color:var(--ice); }
+/* Fire aura */
+.tower-wrapper.has-fire .tower-barrel { background:linear-gradient(180deg, var(--fire), #c2410c); }
+.tower-wrapper.has-fire .tower-aura:nth-child(2) { border-color:var(--fire); }
+/* Lightning aura */
+.tower-wrapper.has-lightning .tower-aura { border-color:var(--lightning); animation-duration:0.5s; }
+/* Ultimate */
+.tower-wrapper.is-ultimate .tower-sprite { filter:drop-shadow(0 0 30px #f59e0b) drop-shadow(0 0 60px #7c3aed); }
+.tower-wrapper.is-ultimate .tower-crystal {
+  background:linear-gradient(160deg, #fef3c7, #f59e0b, #d97706, #7c3aed);
+  animation:ultimatePulse 0.6s ease-in-out infinite;
+}
+@keyframes ultimatePulse {
+  0%,100% { filter:brightness(1) hue-rotate(0deg); transform:scale(1); }
+  50%      { filter:brightness(2) hue-rotate(90deg); transform:scale(1.15); }
+}
+
+/* Enemies on path */
+.enemy-container {
+  position:absolute; inset:0; pointer-events:none;
+}
+
+.enemy-sprite {
+  position:absolute;
+  top:50%; transform:translateY(-50%);
+  display:flex; flex-direction:column; align-items:center;
+  transition:left 0.3s linear;
+  z-index:10;
+}
+
+.enemy-body {
+  width:40px; height:48px;
+  position:relative;
+  display:flex; flex-direction:column; align-items:center;
+}
+
+.enemy-head {
+  width:24px; height:24px;
+  border-radius:50%;
+  border:2px solid #dc2626;
+  display:flex; align-items:center; justify-content:center;
+  font-size:0.7rem;
+  background:linear-gradient(135deg, #450a0a, #991b1b);
+  position:relative;
+  z-index:2;
+}
+.enemy-head.boss-head {
+  width:32px; height:32px;
+  border-color: var(--accent3);
+  background:linear-gradient(135deg, #1c1917, #44403c);
+  font-size:0.9rem;
+  box-shadow:0 0 12px var(--accent3);
+}
+.enemy-torso {
+  width:20px; height:18px;
+  background:linear-gradient(180deg, #7f1d1d, #450a0a);
+  border-radius:3px;
+  border:1px solid #dc262644;
+}
+.enemy-name-tag {
+  font-size:0.58rem; color:#fca5a5; font-weight:700;
+  white-space:nowrap; margin-top:2px;
+  text-shadow:0 0 6px #dc262688;
+}
+
+.enemy-hp-bar {
+  width:44px; height:6px;
+  background:#450a0a; border-radius:3px; overflow:hidden;
+  margin-bottom:2px; border:1px solid #7f1d1d44;
+}
+.enemy-hp-fill {
+  height:100%; border-radius:3px;
+  background:linear-gradient(90deg, var(--hp-green), #16a34a);
+  transition:width 0.2s;
+}
+.enemy-hp-fill.low  { background:linear-gradient(90deg, var(--hp-red), #b91c1c); }
+.enemy-hp-fill.mid  { background:linear-gradient(90deg, var(--accent3), #d97706); }
+
+/* Status badges */
+.status-badge {
+  font-size:0.6rem; padding:1px 5px; border-radius:4px;
+  margin-top:1px; font-weight:700; letter-spacing:0.5px;
+}
+.frozen-badge  { background:#0369a188; color:#bae6fd; border:1px solid #38bdf8; }
+.burning-badge { background:#9a3412aa; color:#fed7aa; border:1px solid #f97316; }
+
+/* Frozen overlay */
+.enemy-sprite.is-frozen .enemy-body { filter:brightness(0.6) saturate(0.3) hue-rotate(180deg); }
+
+/* ═══════ PROJECTILES ═══════ */
+.projectile {
+  position:absolute;
+  border-radius:50%;
+  pointer-events:none;
+  z-index:15;
+  animation:projectileFly 0.25s ease-out forwards;
+}
+@keyframes projectileFly {
+  from { opacity:1; transform:scale(1); }
+  to   { opacity:0; transform:scale(0.2); }
+}
+.proj-normal    { width:10px; height:10px; background:var(--accent2); box-shadow:0 0 8px var(--accent2); }
+.proj-ice       { width:10px; height:10px; background:var(--ice);     box-shadow:0 0 10px var(--ice); }
+.proj-fire      { width:12px; height:12px; background:var(--fire);    box-shadow:0 0 10px var(--fire); }
+.proj-lightning { width:6px;  height:30px; background:var(--lightning); box-shadow:0 0 12px var(--lightning); border-radius:3px; }
+.proj-ultimate  { width:20px; height:20px; background:radial-gradient(var(--accent3),var(--accent2)); box-shadow:0 0 20px var(--accent3), 0 0 40px var(--accent2); }
+
+/* ═══════ DAMAGE NUMBERS ═══════ */
+.dmg-number {
+  position:absolute;
+  font-family:'Exo 2', sans-serif;
+  font-weight:700;
+  pointer-events:none;
+  z-index:30;
+  animation:floatUp 1s ease-out forwards;
+  text-shadow:0 2px 8px #000;
+  top:30%; left:50%;
+}
+.dmg-normal    { font-size:1.1rem; color:#e879f9; }
+.dmg-ice       { font-size:1rem;   color:var(--ice); }
+.dmg-fire      { font-size:1.1rem; color:var(--fire); }
+.dmg-lightning { font-size:1.2rem; color:var(--lightning); }
+.dmg-ultimate  { font-size:1.6rem; color:var(--accent3); text-shadow:0 0 20px var(--accent3); }
+@keyframes floatUp {
+  0%   { opacity:1; transform:translateY(0) translateX(-50%); }
+  100% { opacity:0; transform:translateY(-80px) translateX(calc(-50% + 20px)); }
+}
+
+/* ═══════ STATS PANEL (RIGHT) ═══════ */
+#stats {
+  grid-area:stats;
+  background:var(--bg-panel);
+  border-left:1px solid var(--border);
+  padding:14px 12px;
+  overflow-y:auto;
+}
+
+.tower-info-card {
+  background:#ffffff06; border:1px solid var(--border); border-radius:10px;
+  padding:12px; margin-bottom:10px;
+}
+.tower-info-title {
+  font-size:0.68rem; color:var(--accent3); letter-spacing:2px; text-transform:uppercase;
+  font-weight:700; margin-bottom:10px;
+}
+.stat-row {
+  display:flex; justify-content:space-between; align-items:center;
+  padding:4px 0; border-bottom:1px solid #ffffff08; font-size:0.82rem;
+}
+.stat-row:last-child { border-bottom:none; }
+.stat-label { color:var(--text-dim); }
+.stat-val   { font-weight:700; color:var(--text); }
+.stat-val.good   { color:var(--hp-green); }
+.stat-val.accent { color:var(--accent2); }
+.stat-val.gold   { color:var(--gold); }
+
+.tower-desc {
+  font-size:0.68rem; color:var(--text-dim); line-height:1.5;
+  margin-top:8px; font-style:italic;
+  padding:8px; background:#ffffff04; border-radius:6px;
+  border-left:3px solid var(--accent1);
+  word-break:break-word;
+}
+
+.abilities-section { margin-top:8px; }
+.ability-badge {
+  display:inline-block; font-size:0.62rem; font-weight:700;
+  padding:2px 8px; border-radius:20px; margin:2px 2px 2px 0;
+  letter-spacing:0.5px;
+}
+.ab-ice       { background:#0369a122; color:var(--ice); border:1px solid #38bdf866; }
+.ab-fire      { background:#9a341222; color:#fb923c; border:1px solid #f9731666; }
+.ab-multi     { background:#581c8722; color:#c084fc; border:1px solid #a855f766; }
+.ab-lightning { background:#71350122; color:var(--lightning); border:1px solid #facc1566; }
+.ab-shield    { background:#1e3a8a22; color:#93c5fd; border:1px solid #3b82f666; }
+.ab-gold      { background:#71350122; color:var(--gold); border:1px solid #fbbf2466; }
+.ab-ultimate  { background:linear-gradient(135deg,#4c1d9522,#7f1d1d22); color:var(--accent3); border:1px solid var(--accent3); animation:pulseGlow 1s infinite; }
+@keyframes pulseGlow { 0%,100%{box-shadow:0 0 6px #f59e0b88;} 50%{box-shadow:0 0 16px #f59e0b;} }
+
+/* Wave info */
+.wave-card {
+  background:#ffffff06; border:1px solid var(--border); border-radius:10px;
+  padding:12px; margin-bottom:10px;
+}
+.wave-title-row {
+  display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;
+}
+.wave-number-big {
+  font-family:'Cinzel Decorative',cursive;
+  font-size:1.8rem; line-height:1;
+  background:linear-gradient(90deg, var(--accent3), var(--accent2));
+  -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+}
+.wave-label { font-size:0.68rem; color:var(--text-dim); letter-spacing:1px; text-transform:uppercase; }
+.wave-status {
+  font-size:0.72rem; font-weight:700; padding:3px 10px; border-radius:20px;
+}
+.wave-status.active   { background:#22c55e22; color:#22c55e; border:1px solid #22c55e44; animation:blink 1s ease infinite; }
+.wave-status.waiting  { background:#7c3aed22; color:#a78bfa; border:1px solid #7c3aed44; }
+.wave-status.over     { background:#dc262622; color:#f87171; border:1px solid #dc262644; }
+.wave-status.won      { background:#f59e0b22; color:var(--accent3); border:1px solid #f59e0b44; }
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.5} }
+
+/* Enemy list in stats */
+.enemy-list { max-height:200px; overflow-y:auto; }
+.enemy-list-item {
+  display:flex; justify-content:space-between; align-items:center;
+  padding:5px 0; border-bottom:1px solid #ffffff06; font-size:0.75rem;
+}
+.eli-name { color:var(--text); font-weight:600; max-width:110px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.eli-hp   { color:var(--text-dim); font-size:0.68rem; }
+.eli-dead { color:#6b7280; text-decoration:line-through; }
+.eli-mini-bar {
+  width:50px; height:5px; background:#ffffff0a; border-radius:3px; overflow:hidden;
+}
+.eli-mini-fill { height:100%; border-radius:3px; background:var(--hp-green); transition:width 0.3s; }
+.eli-mini-fill.low { background:var(--hp-red); }
+
+/* ═══════ DIALOGUE BOX ═══════ */
+#dialogue {
+  grid-area:dialogue;
+  background:linear-gradient(180deg, #0a0620 0%, var(--bg-panel) 100%);
+  border-top:2px solid var(--border);
+  padding:10px 16px;
+  max-height:180px;
+  overflow:hidden;
+}
+
+.dialogue-inner {
+  display:flex; gap:20px; align-items:flex-start;
+  height:100%;
+}
+
+.dialogue-chars {
+  display:flex; gap:8px; flex-shrink:0;
+}
+
+.char-portrait {
+  display:flex; flex-direction:column; align-items:center; gap:3px;
+}
+.char-avatar {
+  width:44px; height:44px; border-radius:50%;
+  border:2px solid var(--border);
+  display:flex; align-items:center; justify-content:center;
+  font-size:1.2rem;
+  transition:all 0.3s;
+}
+.char-avatar.speaking {
+  border-color:var(--accent2);
+  box-shadow:0 0 12px var(--accent2);
+  animation:speakPulse 0.5s ease;
+}
+@keyframes speakPulse { 0%{transform:scale(1)} 50%{transform:scale(1.1)} 100%{transform:scale(1)} }
+.char-avatar.akame  { background:linear-gradient(135deg, #1c0505, #450a0a); }
+.char-avatar.yuki   { background:linear-gradient(135deg, #0c1a2e, #0369a1); }
+.char-avatar.shadow { background:linear-gradient(135deg, #0d0627, #1e1b4b); }
+.char-name { font-size:0.6rem; font-weight:700; letter-spacing:1px; text-transform:uppercase; }
+.char-name.akame  { color:#f87171; }
+.char-name.yuki   { color:var(--ice); }
+.char-name.shadow { color:#a78bfa; }
+
+.dialogue-feed {
+  flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:4px;
+}
+.dialogue-line {
+  font-size:0.82rem; line-height:1.5;
+  padding:5px 10px; border-radius:8px;
+  animation:slideIn 0.3s ease;
+  max-width:100%;
+}
+@keyframes slideIn { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
+.dl-akame  { background:#450a0a22; border-left:3px solid #dc2626; color:#fca5a5; }
+.dl-yuki   { background:#0369a122; border-left:3px solid var(--ice); color:#bae6fd; }
+.dl-shadow { background:#4c1d9522; border-left:3px solid var(--accent1); color:#c4b5fd; }
+.dl-system { background:#ffffff0a; border-left:3px solid var(--accent3); color:#fde68a; font-style:italic; font-size:0.75rem; }
+.dl-speaker { font-weight:700; margin-right:6px; }
+.dl-speaker.akame  { color:#f87171; }
+.dl-speaker.yuki   { color:var(--ice); }
+.dl-speaker.shadow { color:#a78bfa; }
+
+/* ═══════ OVERLAY SCREENS ═══════ */
+.overlay {
+  position:fixed; inset:0; z-index:200;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  background:#000000cc;
+  backdrop-filter:blur(6px);
+}
+.overlay-card {
+  background:var(--bg-mid);
+  border:2px solid var(--accent1);
+  border-radius:20px;
+  padding:40px 50px;
+  text-align:center;
+  box-shadow:var(--shadow-glow);
+  max-width:500px;
+}
+.overlay-title {
+  font-family:'Cinzel Decorative',cursive;
+  font-size:2rem; margin-bottom:12px;
+  background:linear-gradient(90deg, var(--accent1), var(--accent2), var(--accent3));
+  -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+}
+.overlay-sub { color:var(--text-dim); font-size:0.9rem; line-height:1.6; margin-bottom:24px; }
+.overlay.gameover .overlay-title { color:#ef4444; -webkit-text-fill-color:#ef4444; }
+.overlay.gameover { border-color:#ef4444; }
+
+/* Scrollbar styling */
+::-webkit-scrollbar { width:4px; }
+::-webkit-scrollbar-track { background:#ffffff05; }
+::-webkit-scrollbar-thumb { background:var(--accent1); border-radius:2px; }
+
+/* ═══════ RESPONSIVE adjustments ═══════ */
+@media (max-width: 900px) {
+  #app { grid-template-columns:1fr; grid-template-areas:"header""game""shop""stats""dialogue"; }
+  #shop, #stats { border:none; border-top:1px solid var(--border); }
+}
+</style>
+</head>
+<body>
+
+<div id="app">
+  <!-- ═══ HEADER ═══ -->
+  <header>
+    <div>
+      <div class="header-title">⚔ Shadow's Tower Defense</div>
+      <div class="header-subtitle">Venganza contra el Reino Corrupto</div>
+    </div>
+    <div class="tower-hp-section">
+      <div class="tower-hp-label">🏰 HP DE LA TORRE</div>
+      <div class="tower-hp-bar-outer">
+        <div class="tower-hp-bar-inner" id="towerHpBar" style="width:100%"></div>
+      </div>
+      <div class="tower-hp-text" id="towerHpText">200 / 200</div>
+    </div>
+    <div class="header-stats">
+      <div class="hstat gold-stat">
+        <span>💰</span>
+        <div><div class="label">ORO</div><span id="goldVal">150</span></div>
+      </div>
+      <div class="hstat rp-stat">
+        <span>⚡</span>
+        <div><div class="label">VENGANZA</div><span id="rpVal">0</span></div>
+      </div>
+      <div class="hstat wave-stat">
+        <span>🌊</span>
+        <div><div class="label">OLEADA</div><span id="waveVal">0</span>/20</div>
+      </div>
+    </div>
+    <div class="ctrl-btns">
+      <button class="btn btn-primary" id="btnStartWave" onclick="startWave()">▶ Iniciar Oleada</button>
+      <button class="btn btn-danger" onclick="resetGame()">↺ Reiniciar</button>
+    </div>
+  </header>
+
+  <!-- ═══ SHOP ═══ -->
+  <aside id="shop">
+    <div class="panel-title">⚗ Módulos de Mejora</div>
+    <div id="shopItems"></div>
+  </aside>
+
+  <!-- ═══ GAME CANVAS ═══ -->
+  <main id="game">
+    <!-- Path -->
+    <div class="path-container">
+      <div class="path-track"></div>
+      <div class="path-dashes"></div>
+    </div>
+
+    <!-- Tower -->
+    <div class="tower-wrapper" id="towerWrapper">
+      <div class="tower-aura"></div>
+      <div class="tower-aura"></div>
+      <div class="tower-aura"></div>
+      <div class="tower-sprite">
+        <div class="tower-barrel" id="barrel"></div>
+        <div class="tower-turret"></div>
+        <div class="tower-base-body">
+          <div class="tower-crystal" id="crystal"></div>
+        </div>
+      </div>
+      <div style="font-size:0.6rem;color:var(--text-dim);margin-top:4px;letter-spacing:1px;text-transform:uppercase;">Torre de Shadow</div>
+    </div>
+
+    <!-- Enemies -->
+    <div class="enemy-container" id="enemyContainer"></div>
+
+    <!-- Damage numbers -->
+    <div id="dmgLayer" style="position:absolute;inset:0;pointer-events:none;z-index:30;"></div>
+  </main>
+
+  <!-- ═══ STATS PANEL ═══ -->
+  <aside id="stats">
+    <!-- Wave card -->
+    <div class="wave-card">
+      <div class="wave-title-row">
+        <div>
+          <div class="wave-label">Oleada Actual</div>
+          <div class="wave-number-big" id="waveNumBig">0</div>
+        </div>
+        <div class="wave-status waiting" id="waveStatus">EN ESPERA</div>
+      </div>
+      <div style="font-size:0.7rem;color:var(--text-dim);margin-bottom:8px;" id="waveSubtitle">Prepara tu torre antes de comenzar</div>
+      <!-- Enemy list -->
+      <div class="enemy-list" id="enemyList"></div>
+    </div>
+
+    <!-- Tower stats card -->
+    <div class="tower-info-card">
+      <div class="tower-info-title">📊 Estado de la Torre</div>
+      <div class="stat-row">
+        <span class="stat-label">⚔ Daño</span>
+        <span class="stat-val accent" id="sDamage">15</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">⚡ Velocidad</span>
+        <span class="stat-val good" id="sSpeed">1500ms</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">🛡 Escudo</span>
+        <span class="stat-val" id="sShield">0</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">💰 Oro/tick</span>
+        <span class="stat-val gold" id="sGold">0</span>
+      </div>
+      <div class="abilities-section" id="abilities"></div>
+      <div class="tower-desc" id="towerDesc">Torre Base de Shadow</div>
+    </div>
+  </aside>
+
+  <!-- ═══ DIALOGUE ═══ -->
+  <section id="dialogue">
+    <div class="dialogue-inner">
+      <div class="dialogue-chars">
+        <div class="char-portrait">
+          <div class="char-avatar akame" id="avatarAkame">⚔</div>
+          <div class="char-name akame">Akame</div>
+        </div>
+        <div class="char-portrait">
+          <div class="char-avatar yuki" id="avatarYuki">❄</div>
+          <div class="char-name yuki">Yuki</div>
+        </div>
+        <div class="char-portrait">
+          <div class="char-avatar shadow" id="avatarShadow">🗡</div>
+          <div class="char-name shadow">Shadow</div>
+        </div>
+      </div>
+      <div class="dialogue-feed" id="dialogueFeed"></div>
+    </div>
+  </section>
+</div>
+
+<!-- Overlays -->
+<div class="overlay gameover" id="overlayOver" style="display:none">
+  <div class="overlay-card">
+    <div class="overlay-title">💀 DERROTA</div>
+    <div class="overlay-sub" id="overText">El reino corrupto ha llegado demasiado lejos...<br>Pero Shadow se levantará de nuevo.</div>
+    <button class="btn btn-primary" onclick="resetGame()">↺ Volver a Intentar</button>
+  </div>
+</div>
+
+<div class="overlay" id="overlayWon" style="display:none">
+  <div class="overlay-card">
+    <div class="overlay-title">🏆 ¡VICTORIA!</div>
+    <div class="overlay-sub">¡Shadow ha derrotado al Rey Sócrates!<br>La venganza es completa. El reino es libre.<br><br>Yuki: "¡¡¡HELADO PARA TODOS!!! 🍦🎉"<br>Akame: "Bien hecho. No se lo digas a nadie."</div>
+    <button class="btn btn-primary" onclick="resetGame()">🔄 Nueva Partida</button>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════
+//  SHADOW TOWER DEFENSE — FRONTEND LOGIC
+// ═══════════════════════════════════════
+
+const DECORATOR_INFO = {
+  RapidFire:       { icon:'⚡', name:'Fuego Rápido',       desc:'Aumenta la velocidad de ataque un 40%. Más ráfagas = más dolor.' },
+  IceShot:         { icon:'❄️', name:'Disparo de Hielo',   desc:'Congela enemigos 2 segundos. +10 daño. Yuki aprueba.' },
+  FlameShot:       { icon:'🔥', name:'Llama Ardiente',     desc:'Aplica quemadura (8 daño x3 ticks). +12 daño base.' },
+  ShieldGenerator: { icon:'🛡', name:'Escudo Divino',      desc:'+30 de escudo. Reduce el daño recibido por oleadas.' },
+  GoldGenerator:   { icon:'💰', name:'Generador de Oro',   desc:'+5 oro cada 2 segundos automáticamente.' },
+  MultiShot:       { icon:'🎯', name:'Disparo Múltiple',   desc:'Ataca 2 enemigos simultáneamente. +8 daño.' },
+  ChainLightning:  { icon:'⚡', name:'Rayo Encadenado',    desc:'El rayo salta a enemigos cercanos. +20 daño.' },
+  AoeSplash:       { icon:'💥', name:'Explosión en Área',  desc:'Daño explosivo alrededor del objetivo. +15 daño.' },
+  ShadowStrike:    { icon:'🗡', name:'Golpe Oscuro',       desc:'Golpe crítico garantizado. +30 daño, +25% velocidad.' },
+  UltimateRevenge: { icon:'👑', name:'¡Venganza Final!',  desc:'POWER MÁXIMO. Daño x3.5 +50, velocidad x2.5. ¡IMPARABLE!' },
+};
+
+let state = {};
+let seenDmgIds = new Set();
+let lastDialogueCount = 0;
+let polling = null;
+
+async function fetchState() {
+  try {
+    const r = await fetch('/api/state');
+    state = await r.json();
+    renderAll();
+  } catch(e) { console.warn('Poll error', e); }
+}
+
+function startPolling() {
+  if (polling) clearInterval(polling);
+  polling = setInterval(fetchState, 350);
+}
+
+// ─── START WAVE ───
+async function startWave() {
+  if (state.waveActive || state.gameOver || state.gameWon) return;
+  await fetch('/api/start-wave');
+  await fetchState();
+}
+
+// ─── UPGRADE ───
+async function applyDecorator(name) {
+  const r = await fetch('/api/upgrade?name=' + name);
+  const data = await r.json();
+  if (data.status === 'error') {
+    showToast(data.message);
+  }
+  await fetchState();
+}
+
+// ─── RESET ───
+async function resetGame() {
+  seenDmgIds.clear();
+  lastDialogueCount = 0;
+  await fetch('/api/reset');
+  document.getElementById('overlayOver').style.display = 'none';
+  document.getElementById('overlayWon').style.display = 'none';
+  await fetchState();
+}
+
+// ─── RENDER ALL ───
+function renderAll() {
+  if (!state) return;
+  renderHeader();
+  renderTower();
+  renderShop();
+  renderStats();
+  renderEnemies();
+  renderDialogues();
+  renderDamageNumbers();
+  handleOverlays();
+}
+
+function renderHeader() {
+  const pct = state.maxTowerHp ? (state.towerHp / state.maxTowerHp * 100) : 0;
+  const bar = document.getElementById('towerHpBar');
+  bar.style.width = pct + '%';
+  bar.className = 'tower-hp-bar-inner' + (pct < 30 ? ' low' : pct < 60 ? ' mid' : '');
+  document.getElementById('towerHpText').textContent = state.towerHp + ' / ' + state.maxTowerHp;
+  document.getElementById('goldVal').textContent = state.gold;
+  document.getElementById('rpVal').textContent = state.revengePoints;
+  document.getElementById('waveVal').textContent = state.wave;
+
+  const btn = document.getElementById('btnStartWave');
+  btn.disabled = state.waveActive || state.gameOver || state.gameWon;
+  btn.textContent = state.waveActive ? '⚔ Oleada en Curso...' : '▶ Iniciar Oleada';
+}
+
+function renderTower() {
+  const w = document.getElementById('towerWrapper');
+  w.className = 'tower-wrapper' +
+    (state.hasIce ? ' has-ice' : '') +
+    (state.hasFire ? ' has-fire' : '') +
+    (state.hasLightning ? ' has-lightning' : '') +
+    (state.isUltimate ? ' is-ultimate' : '');
+}
+
+function renderShop() {
+  const shop = state.shop || [];
+  const el = document.getElementById('shopItems');
+  el.innerHTML = shop.map(item => {
+    const info = DECORATOR_INFO[item.id] || { icon:'🔧', name:item.id, desc:'' };
+    const cls = item.applied ? 'applied' : (!item.canAfford ? 'cant-afford' : '');
+    const onclick = item.applied || !item.canAfford ? '' : `onclick="applyDecorator('${item.id}')"`;
+    return `<div class="decorator-card ${cls}" ${onclick}>
+      <div class="dc-header">
+        <div class="dc-name">${info.icon} ${info.name}</div>
+        <div class="dc-cost">💰 ${item.cost}</div>
+      </div>
+      <div class="dc-desc">${info.desc}</div>
+      <span class="dc-badge ${item.applied ? 'applied-badge' : 'locked-badge'}">${item.applied ? '✓ APLICADO' : item.canAfford ? 'DISPONIBLE' : 'SIN ORO'}</span>
+    </div>`;
+  }).join('');
+}
+
+function renderStats() {
+  document.getElementById('waveNumBig').textContent = state.wave;
+  document.getElementById('sDamage').textContent = state.towerDamage;
+  document.getElementById('sSpeed').textContent = state.towerSpeed + 'ms';
+  document.getElementById('sShield').textContent = state.towerShield;
+  document.getElementById('sGold').textContent = state.towerGoldPerTick + '/tick';
+  document.getElementById('towerDesc').textContent = state.towerDescription;
+
+  // Status
+  const statusEl = document.getElementById('waveStatus');
+  const subtitleEl = document.getElementById('waveSubtitle');
+  if (state.gameOver) {
+    statusEl.className = 'wave-status over'; statusEl.textContent = 'DERROTA';
+    subtitleEl.textContent = 'La torre ha caído...';
+  } else if (state.gameWon) {
+    statusEl.className = 'wave-status won'; statusEl.textContent = '¡VICTORIA!';
+    subtitleEl.textContent = '¡El Rey Sócrates ha sido derrotado!';
+  } else if (state.waveActive) {
+    statusEl.className = 'wave-status active'; statusEl.textContent = '⚔ EN COMBATE';
+    subtitleEl.textContent = `Oleada ${state.wave} de 20 en progreso`;
+  } else {
+    statusEl.className = 'wave-status waiting'; statusEl.textContent = 'EN ESPERA';
+    subtitleEl.textContent = state.wave === 0 ? 'Prepara tu torre antes de comenzar' : `Oleada ${state.wave} completada. ¡Siguiente!`;
+  }
+
+  // Abilities
+  const abs = [];
+  if (state.hasIce)       abs.push('<span class="ability-badge ab-ice">❄ Hielo</span>');
+  if (state.hasFire)      abs.push('<span class="ability-badge ab-fire">🔥 Fuego</span>');
+  if (state.hasMulti)     abs.push('<span class="ability-badge ab-multi">🎯 Multi</span>');
+  if (state.hasLightning) abs.push('<span class="ability-badge ab-lightning">⚡ Rayo</span>');
+  if (state.towerShield > 0) abs.push('<span class="ability-badge ab-shield">🛡 Escudo</span>');
+  if (state.towerGoldPerTick > 0) abs.push('<span class="ability-badge ab-gold">💰 Oro</span>');
+  if (state.isUltimate)   abs.push('<span class="ability-badge ab-ultimate">👑 ULTIMATE</span>');
+  document.getElementById('abilities').innerHTML = abs.join('');
+
+  // Enemy list
+  const enemies = state.enemies || [];
+  const listEl = document.getElementById('enemyList');
+  if (!enemies.length) {
+    listEl.innerHTML = '<div style="font-size:0.72rem;color:var(--text-dim);text-align:center;padding:8px;">Sin enemigos activos</div>';
+    return;
+  }
+  listEl.innerHTML = enemies.map(e => {
+    const pct = e.maxHp ? (e.hp / e.maxHp * 100) : 0;
+    const dead = !e.alive;
+    const fillCls = pct < 30 ? 'low' : '';
+    return `<div class="enemy-list-item">
+      <span class="eli-name ${dead?'eli-dead':''}">${dead?'✗ ':''} ${e.name}</span>
+      <div class="eli-mini-bar"><div class="eli-mini-fill ${fillCls}" style="width:${pct}%"></div></div>
+      <span class="eli-hp">${dead?'0':e.hp}</span>
+    </div>`;
+  }).join('');
+}
+
+// ─── RENDER ENEMIES ON PATH ───
+function renderEnemies() {
+  const container = document.getElementById('enemyContainer');
+  const enemies = (state.enemies || []).filter(e => e.alive && !e.reachedEnd);
+  const gameW = document.getElementById('game').offsetWidth;
+
+  container.innerHTML = enemies.map((e, i) => {
+    const posX = Math.min(0.95, Math.max(0.03, e.positionX));
+    // Stagger vertically so they don't fully overlap
+    const vertOffset = (i % 3 - 1) * 18;
+    const left = Math.round(posX * (gameW - 50));
+    const pct = e.maxHp ? (e.hp / e.maxHp * 100) : 0;
+    const fillCls = pct < 30 ? 'low' : pct < 60 ? 'mid' : '';
+    const isBoss = e.type === 'boss';
+    const frozen = e.frozen ? 'is-frozen' : '';
+    const statusBadges =
+      (e.frozen ? '<span class="status-badge frozen-badge">❄ CONGELADO</span>' : '') +
+      (e.burning ? '<span class="status-badge burning-badge">🔥 QUEMANDO</span>' : '');
+    const emoji = isBoss ? '💀' : (e.type === 'miniboss' ? '⚔' : '👹');
+
+    return `<div class="enemy-sprite ${frozen}" style="left:${left}px;margin-top:${vertOffset}px">
+      <div class="enemy-hp-bar">
+        <div class="enemy-hp-fill ${fillCls}" style="width:${pct}%"></div>
+      </div>
+      <div class="enemy-body">
+        <div class="enemy-head ${isBoss ? 'boss-head' : ''}">${emoji}</div>
+        <div class="enemy-torso"></div>
+      </div>
+      <div class="enemy-name-tag">${e.name}</div>
+      ${statusBadges}
+    </div>`;
+  }).join('');
+}
+
+// ─── DIALOGUES ───
+function renderDialogues() {
+  const dialogues = state.dialogues || [];
+  if (dialogues.length === lastDialogueCount) return;
+  lastDialogueCount = dialogues.length;
+
+  const feed = document.getElementById('dialogueFeed');
+  feed.innerHTML = dialogues.map(d => {
+    const sp = d.speaker.toLowerCase();
+    let cls = 'dl-system';
+    if (sp === 'akame')  cls = 'dl-akame';
+    if (sp === 'yuki')   cls = 'dl-yuki';
+    if (sp === 'shadow') cls = 'dl-shadow';
+    return `<div class="dialogue-line ${cls}">
+      <span class="dl-speaker ${sp}">${d.speaker}:</span>${d.message}
+    </div>`;
+  }).join('');
+  feed.scrollTop = feed.scrollHeight;
+
+  // Light up speaking avatar
+  const last = dialogues[dialogues.length - 1];
+  if (last) {
+    ['akame','yuki','shadow'].forEach(c => {
+      document.getElementById('avatar' + c.charAt(0).toUpperCase() + c.slice(1))
+              .classList.remove('speaking');
+    });
+    const sp = last.speaker.toLowerCase();
+    const avatarId = 'avatar' + sp.charAt(0).toUpperCase() + sp.slice(1);
+    const avatarEl = document.getElementById(avatarId);
+    if (avatarEl) avatarEl.classList.add('speaking');
+  }
+}
+
+// ─── DAMAGE NUMBERS ───
+function renderDamageNumbers() {
+  const numbers = state.damageNumbers || [];
+  const layer = document.getElementById('dmgLayer');
+  const gameEl = document.getElementById('game');
+  const gameW = gameEl.offsetWidth;
+  const gameH = gameEl.offsetHeight;
+
+  numbers.forEach(d => {
+    if (seenDmgIds.has(d.id)) return;
+    seenDmgIds.add(d.id);
+
+    const el = document.createElement('div');
+    el.className = 'dmg-number dmg-' + (d.type || 'normal');
+    el.textContent = '-' + d.damage;
+
+    const x = 30 + Math.random() * (gameW - 100);
+    const y = 0.2 + Math.random() * 0.4;
+    el.style.left = x + 'px';
+    el.style.top = (gameH * y) + 'px';
+
+    layer.appendChild(el);
+
+    // Trigger barrel flash
+    document.getElementById('barrel').classList.add('attacking');
+    setTimeout(() => document.getElementById('barrel').classList.remove('attacking'), 200);
+
+    setTimeout(() => el.remove(), 1100);
+  });
+}
+
+// ─── OVERLAYS ───
+function handleOverlays() {
+  document.getElementById('overlayOver').style.display = state.gameOver ? 'flex' : 'none';
+  document.getElementById('overlayWon').style.display  = state.gameWon  ? 'flex' : 'none';
+}
+
+// ─── TOAST ───
+function showToast(msg) {
+  const t = document.createElement('div');
+  t.style.cssText = 'position:fixed;bottom:20px;right:20px;background:#1e1b4b;border:1px solid #7c3aed;' +
+    'color:#c4b5fd;padding:10px 18px;border-radius:10px;font-family:Rajdhani,sans-serif;' +
+    'font-size:0.85rem;z-index:500;animation:slideIn 0.3s ease;';
+  t.textContent = '⚠ ' + msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 2800);
+}
+
+// ─── INIT ───
+fetchState().then(startPolling);
+</script>
+</body>
+</html>
